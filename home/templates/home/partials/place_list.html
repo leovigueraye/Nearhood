@@ -1,0 +1,9 @@
+{% if stores %}
+    {% for store in stores %}
+        {% include 'home/partials/place_card.html' with store=store %}
+    {% endfor %}
+{% else %}
+    <li class="empty-state">
+        <p>No places found matching your filters.</p>
+    </li>
+{% endif %}

@@ -1,0 +1,29 @@
+<li class="place-card" 
+    data-id="{{ store.id }}" 
+    data-lat="{{ store.latitude }}" 
+    data-lng="{{ store.longitude }}"
+    onclick="window.selectPlace('{{ store.id }}')">
+    <div class="place-card-header">
+        <span class="place-name">{{ store.name }}</span>
+        {% if store.rating %}
+            <span class="place-rating">★ {{ store.rating|floatformat:1 }}</span>
+        {% endif %}
+    </div>
+    
+    <span class="place-category">{{ store.store_type_display }}</span>
+    <p class="place-address">{{ store.address }}</p>
+    
+    <div class="place-meta">
+        {% if store.distance != 'N/A' and store.distance is not None %}
+            <span class="place-distance">📍 {{ store.distance|floatformat:2 }} km away</span>
+        {% else %}
+            <span></span>
+        {% endif %}
+        
+        {% if store.is_verified %}
+            <span class="badge-verified">✓ Verified</span>
+        {% else %}
+            <span class="badge-unverified">Unverified ({{ store.verification_count }}/3)</span>
+        {% endif %}
+    </div>
+</li>

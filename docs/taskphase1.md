@@ -1,0 +1,33 @@
+# Tasks: Phase 1 (Nearhood Implementation)
+
+- [x] **1.1 Rebrand + Dependencies**
+    - [x] Update `requirements.txt`
+    - [x] Rename `kartpool` directory to `nearhood`
+    - [x] Update `manage.py` and settings/wsgi/asgi configurations
+    - [x] Check server starts after rebrand
+- [x] **1.2 Accounts App & Auth**
+    - [x] Create `accounts` app directory structure
+    - [x] Define `UserProfile` model in `accounts/models.py`
+    - [x] Create forms, views, and templates for login/register/profile
+    - [x] Hook up auth URLs and update layout navigation links
+    - [x] Run migrations and test authentication
+- [x] **1.3 Place Model Expansion**
+    - [x] Update `stores/models.py` with categories and community fields
+    - [x] Update serializers (`PlaceDetailSerializer`, `PlaceCreateSerializer`)
+    - [x] Update `stores/views.py` for categories and search filters
+    - [x] Make and run migrations
+- [x] **1.4 Automated Data Pipeline**
+    - [x] Create `stores/management/commands/fetch_osm_places.py` Overpass fetcher
+    - [x] Update `stores/management/commands/import_stores.py` with categories mapping
+    - [x] Run and verify fetching data for Abuja
+- [x] **1.5 Frontend Redesign**
+    - [x] Switch maps from Mapbox GL to Leaflet.js + OSM tiles
+    - [x] Implement HTMX + Django templates layout
+    - [x] Update main page template and static CSS styles
+    - [x] Simplify JS modules (`map.js` and `index.js`)
+- [x] **1.6 Add a Place Feature**
+    - [x] Implement community place creation view/form
+    - [x] Add verification endpoint and dynamic UI updating with HTMX
+- [x] **1.7 Verification & Testing**
+    - [x] Perform user flows manual verification
+    - [x] Verify everything works without any references to Kartpool
