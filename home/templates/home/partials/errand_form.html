@@ -1,0 +1,31 @@
+<form hx-post="/api/wishlists/?lat={{ lat }}&lng={{ lng }}" hx-target="#errands-container-section" onsubmit="window.closeErrandModal()" style="display: flex; flex-direction: column; gap: 1rem;">
+    {% csrf_token %}
+    
+    {% if trip %}
+        <input type="hidden" name="trip" value="{{ trip.id }}">
+        <div class="alert alert-info py-2" style="font-size: 0.8rem; border-radius: 10px; margin-bottom: 0;">
+            🚗 Requesting errand on <strong>{{ trip.helper.username }}</strong>'s trip to <strong>{{ trip.store.name }}</strong>.
+        </div>
+    {% else %}
+        <div class="form-group">
+            <label for="errand-store" class="fw-bold mb-1" style="font-size: 0.8rem;">Store / Location *</label>
+            <select id="errand-store" name="store" class="form-control form-select" required>
+                <option value="">Select place...</option>
+                {% for s in stores %}
+                    <option value="{{ s.id }}">{{ s.name }} ({% if s.neighborhood %}{{ s.neighborhood }}{% else %}{{ s.city }}{% endif %})</option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endif %}
+
+    <div class="form-group">
+        <label for="errand-items" class="fw-bold mb-1" style="font-size: 0.8rem;">Items list *</label>
+        <textarea id="errand-items" name="items" rows="3" class="form-control" required placeholder="e.g. 2 bags of pure water, 1 loaf of bread, 1 tin of milk"></textarea>
+        <span class="text-muted" style="font-size: 0.75rem;">List each item clearly (separate with commas or newlines).</span>
+    </div>
+
+    <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+        <button type="button" onclick="window.closeErrandModal()" class="btn btn-outline-secondary w-50" style="border-radius: 10px; font-weight:600;">Cancel</button>
+        <button type="submit" class="btn btn-success w-50" style="border-radius: 10px; font-weight:700;">Submit Request</button>
+    </div>
+</form>

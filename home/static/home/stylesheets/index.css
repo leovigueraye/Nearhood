@@ -650,3 +650,43 @@ textarea.form-control {
     }
 }
 
+/* Sidebar Sub-Nav Button Styles */
+.sidebar-sub-nav {
+    flex-shrink: 0;
+}
+
+.sub-nav-btn {
+    border: none;
+    background: none;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.sub-nav-btn:hover {
+    color: var(--primary) !important;
+    background-color: var(--primary-light);
+}
+
+.sub-nav-btn.active {
+    background-color: var(--white);
+}
+
+/* Card customizations for feed cards */
+.card.border-light-slate {
+    border-color: var(--border) !important;
+}
+
+.card:hover {
+    box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.05) !important;
+}
+
+/* Errand specific extra-small buttons */
+.btn-xs {
+    padding: 0.15rem 0.4rem !important;
+    font-size: 0.7rem !important;
+    line-height: 1.2 !important;
+    border-radius: 6px !important;
+}
+

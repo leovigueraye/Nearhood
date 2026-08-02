@@ -1,0 +1,163 @@
+{% load humanize %}
+
+<div class="errands-wrapper p-2" style="display: flex; flex-direction: column; gap: 1.5rem;">
+    <!-- Broadcast Trip Action Header -->
+    <div class="d-flex justify-content-between align-items-center">
+        <h3 class="fs-6 fw-bold mb-0" style="color: var(--dark);">🚗 Upcoming Trips</h3>
+        {% if request.user.is_authenticated %}
+            <button class="btn btn-primary btn-sm fw-bold px-3" style="border-radius: 10px;" onclick="window.openTripForm()">
+                📢 Broadcast Trip
+            </button>
+        {% endif %}
+    </div>
+
+    <!-- Trips Feed -->
+    <div class="trips-feed" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        {% if trips %}
+            {% for t in trips %}
+                <div class="card p-3" style="border-radius: 16px; border: 1.5px solid var(--border); background-color: var(--white); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <h4 class="fw-bold mb-1" style="font-size: 0.95rem; color: var(--dark);">
+                                {{ t.helper_username }} is going to {{ t.store_name }}
+                            </h4>
+                            <span class="text-muted small">🕒 Leaving {{ t.departure_time|naturaltime }}</span>
+                        </div>
+                        <span class="badge {% if t.status == 'PLANNED' %}bg-info{% else %}bg-warning text-dark{% endif %}" style="font-size: 0.7rem; border-radius: 6px;">
+                            {{ t.get_status_display }}
+                        </span>
+                    </div>
+
+                    {% if t.notes %}
+                        <p class="text-slate mb-2" style="font-size: 0.8rem; background-color: var(--light-slate); padding: 0.4rem 0.6rem; border-radius: 8px; font-style: italic; border-left: 3px solid var(--primary);">
+                            "{{ t.notes }}"
+                        </p>
+                    {% endif %}
+
+                    <!-- Errands inside this trip -->
+                    <div class="trip-errands-list mt-2" style="border-top: 1px dashed var(--border); padding-top: 0.75rem;">
+                        <h5 class="fw-bold mb-2" style="color: var(--slate); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">Errands ({{ t.errands.count }})</h5>
+                        {% if t.errands.all %}
+                            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                                {% for e in t.errands.all %}
+                                    <div class="p-2 border rounded" style="font-size: 0.8rem; background-color: #fafafa; border-color: var(--border) !important;">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="fw-bold text-dark">{{ e.buyer }}</span>
+                                            <span class="badge {% if e.status == 'ACCEPTED' %}bg-warning text-dark{% elif e.status == 'PICKED_UP' %}bg-primary{% else %}bg-success{% endif %}" style="font-size: 0.65rem;">
+                                                {{ e.get_status_display }}
+                                            </span>
+                                        </div>
+                                        <ul class="mb-2 ps-3" style="font-size: 0.75rem; color: var(--slate);">
+                                            {% for item in e.items %}
+                                                <li>{{ item }}</li>
+                                            {% endfor %}
+                                        </ul>
+                                        <!-- Actions for helper -->
+                                        {% if t.helper == request.user %}
+                                            <div class="d-flex gap-1">
+                                                {% if e.status == 'ACCEPTED' %}
+                                                    <button hx-post="/api/wishlists/{{ e.id }}/pickup/?lat={{ lat }}&lng={{ lng }}" hx-target="#errands-container-section" class="btn btn-primary py-0 px-2 fw-bold" style="font-size: 0.65rem; border-radius: 6px;">Picked Up</button>
+                                                {% elif e.status == 'PICKED_UP' %}
+                                                    <button hx-post="/api/wishlists/{{ e.id }}/deliver/?lat={{ lat }}&lng={{ lng }}" hx-target="#errands-container-section" class="btn btn-success py-0 px-2 fw-bold" style="font-size: 0.65rem; border-radius: 6px;">Delivered</button>
+                                                {% endif %}
+                                                <button hx-post="/api/wishlists/{{ e.id }}/cancel/?lat={{ lat }}&lng={{ lng }}" hx-target="#errands-container-section" class="btn btn-outline-danger py-0 px-2 fw-bold" style="font-size: 0.65rem; border-radius: 6px;">Cancel</button>
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p class="text-muted small" style="font-size: 0.75rem; margin-bottom: 0;">No errand requests yet.</p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Actions block inside Trip card -->
+                    <div class="d-flex gap-2 mt-2 pt-2" style="border-top: 1px solid var(--border);">
+                        {% if t.helper != request.user and request.user.is_authenticated %}
+                            <button class="btn btn-outline-primary btn-sm w-50 fw-bold" style="font-size: 0.75rem; border-radius: 8px; padding: 0.35rem;" onclick="window.openErrandForm('{{ t.id }}', '{{ t.store_name }}')">
+                                ➕ Add Request
+                            </button>
+                        {% endif %}
+                        <a href="https://api.whatsapp.com/send?text=Hey neighbors! I'm going to {{ t.store_name }} soon (leaving {{ t.departure_time|naturaltime }}). If you need any items picked up, please submit an errand request on Nearhood!" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm fw-bold {% if t.helper == request.user or not request.user.is_authenticated %}w-100{% else %}w-50{% endif %}" style="font-size: 0.75rem; border-radius: 8px; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 0.25rem; padding: 0.35rem;">
+                            🟢 Share on WhatsApp
+                        </a>
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state py-3 text-center border rounded" style="border-style: dashed !important; border-color: var(--border) !important; background: #fafafa;">
+                <p class="text-muted mb-0" style="font-size: 0.8rem;">No active upcoming trips. Broadcast a trip to help neighbors!</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Errand Requests Action Header -->
+    <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top: 1.5px solid var(--border);">
+        <h3 class="fs-6 fw-bold mb-0" style="color: var(--dark);">📦 Standalone Errands Needed</h3>
+        {% if request.user.is_authenticated %}
+            <button class="btn btn-outline-primary btn-sm fw-bold px-3" style="border-radius: 10px;" onclick="window.openErrandForm('', '')">
+                ➕ Request Errand
+            </button>
+        {% endif %}
+    </div>
+
+    <!-- Errand Requests Feed -->
+    <div class="errands-feed" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        {% if errands %}
+            {% for e in errands %}
+                {% if not e.trip %}
+                    <div class="card p-3" style="border-radius: 16px; border: 1.5px solid var(--border); background-color: var(--white); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <h4 class="fw-bold mb-1" style="font-size: 0.9rem; color: var(--dark);">
+                                    {{ e.buyer }} needs items from {{ e.store_name }}
+                                </h4>
+                                <span class="text-muted small">Requested {{ e.created_at|naturaltime }}</span>
+                            </div>
+                            <span class="badge bg-secondary" style="font-size: 0.7rem; border-radius: 6px;">
+                                {{ e.get_status_display }}
+                            </span>
+                        </div>
+
+                        <!-- Errand items -->
+                        <ul class="mb-2 ps-3" style="font-size: 0.8rem; font-weight: 500; color: var(--slate);">
+                            {% for item in e.items %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+
+                        <!-- Errand actions -->
+                        <div class="mt-2 pt-2 d-flex gap-2 align-items-center" style="border-top: 1px dashed var(--border);">
+                            {% if request.user.is_authenticated %}
+                                {% if e.buyer == request.user.username %}
+                                    <button hx-post="/api/wishlists/{{ e.id }}/cancel/?lat={{ lat }}&lng={{ lng }}" hx-target="#errands-container-section" class="btn btn-outline-danger btn-sm fw-bold w-50" style="border-radius: 8px; font-size: 0.75rem; padding: 0.35rem;">Cancel Request</button>
+                                    <a href="https://api.whatsapp.com/send?text=Hey neighbors! I need someone going to {{ e.store_name }} to help me pick up: {{ e.items|join:', ' }}. Can anyone help? Check details on Nearhood!" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm fw-bold w-50 text-center" style="border-radius: 8px; font-size: 0.75rem; text-decoration: none; padding: 0.35rem;">🟢 Share Request</a>
+                                {% else %}
+                                    <!-- Claim option if the user has an upcoming trip -->
+                                    <div class="d-flex align-items-center gap-1 w-100">
+                                        <form hx-post="/api/wishlists/{{ e.id }}/claim/?lat={{ lat }}&lng={{ lng }}" hx-target="#errands-container-section" class="d-flex align-items-center gap-2 w-100">
+                                            {% csrf_token %}
+                                            <select name="trip" required class="form-select form-select-sm" style="border-radius: 8px; font-size: 0.75rem; max-width: 60%;">
+                                                <option value="">Select your trip...</option>
+                                                {% for t in request.user.trips.all %}
+                                                    {% if t.status == 'PLANNED' or t.status == 'ACTIVE' %}
+                                                        <option value="{{ t.id }}">Trip to {{ t.store.name }}</option>
+                                                    {% endif %}
+                                                {% endfor %}
+                                            </select>
+                                            <button type="submit" class="btn btn-success btn-sm fw-bold px-2" style="border-radius: 8px; font-size: 0.75rem; white-space: nowrap;">Claim Errand</button>
+                                        </form>
+                                    </div>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        {% else %}
+            <div class="empty-state py-3 text-center border rounded" style="border-style: dashed !important; border-color: var(--border) !important; background: #fafafa;">
+                <p class="text-muted mb-0" style="font-size: 0.8rem;">No standalone errands. Need something? Post an errand request!</p>
+            </div>
+        {% endif %}
+    </div>
+</div>

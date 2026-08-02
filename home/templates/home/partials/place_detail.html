@@ -1,11 +1,46 @@
+{% load humanize %}
+
 <button class="panel-close" onclick="window.closePlacePanel()">&times;</button>
 
 {% if store.image %}
     <img src="{{ store.image.url }}" class="panel-img" alt="{{ store.name }}">
 {% endif %}
 
-<h2 class="panel-title">{{ store.name }}</h2>
-<span class="place-category" style="margin-bottom: 1.5rem; display: inline-block;">{{ store.store_type_display }}</span>
+<h2 class="panel-title" style="font-weight: 800; margin-bottom: 0.25rem;">{{ store.name }}</h2>
+<span class="place-category" style="margin-bottom: 0.5rem; display: inline-block;">{{ store.store_type_display }}</span>
+
+<!-- Place Rating Summary -->
+<div class="d-flex align-items-center gap-2 mb-3" style="font-size: 0.85rem;">
+    <span style="color: #ffc107; font-weight: 700; font-size: 1.1rem;">⭐ {{ store.rating|floatformat:1 }}</span>
+    <span class="text-muted">({{ store.reviews.count }} review{{ store.reviews.count|pluralize }})</span>
+</div>
+
+<!-- Crowd-sourced Live Status Section -->
+{% if store.active_reports %}
+    <div class="community-reports-summary" style="margin-bottom: 1.5rem; background: var(--light-slate); padding: 1rem; border-radius: 14px; border: 1.5px solid var(--border);">
+        <h4 style="font-size: 0.85rem; font-weight: 700; text-transform: uppercase; color: var(--slate); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.25rem;">
+            📢 Neighborhood Live Status
+        </h4>
+        <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+            {% for rtype, r in store.active_reports.items %}
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; padding-bottom: 0.35rem; border-bottom: 1px dashed var(--border);">
+                    <span style="font-weight: 600;">
+                        {% if rtype == 'fuel' %}⛽ Fuel / Petrol{% elif rtype == 'cooking_gas' %}🔥 Cooking Gas{% elif rtype == 'cash_pos' %}📱 POS Cash{% elif rtype == 'water' %}💧 Water Depot{% elif rtype == 'electricity' %}⚡ Grid Power{% endif %}
+                    </span>
+                    <div style="text-align: right; display: flex; flex-direction: column; align-items: flex-end;">
+                        <span class="badge {% if r.status == 'available' %}bg-success{% elif r.status == 'scarce' %}bg-warning text-dark{% else %}bg-danger{% endif %}" style="font-size: 0.7rem; border-radius: 6px;">
+                            {{ r.status_display }}
+                        </span>
+                        {% if r.price %}
+                            <span style="font-size: 0.75rem; font-weight: 700; margin-top: 2px;">₦{{ r.price|floatformat:2 }}</span>
+                        {% endif %}
+                        <span style="font-size: 0.65rem; color: var(--slate); font-weight: 500; margin-top: 1px;">{{ r.created_at_formatted }}</span>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
 
 <ul class="info-list">
     <li>
@@ -46,11 +81,22 @@
     </li>
 </ul>
 
-<div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 2rem;">
+<div style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1.5rem;">
     {% if store.whatsapp %}
         <a href="https://wa.me/{{ store.whatsapp }}" class="btn-solid w-full" target="_blank" rel="noopener" style="text-align: center; text-decoration: none;">
             💬 Chat on WhatsApp
         </a>
+    {% endif %}
+    
+    {% if request.user.is_authenticated %}
+        <button 
+            hx-get="/api/stores/{{ store.id }}/report_form/" 
+            hx-target="#place-detail-panel"
+            class="btn btn-success w-full"
+            style="border-radius: 10px; font-weight: 700; padding: 0.5rem;"
+        >
+            📢 Report Live Status / Price
+        </button>
     {% endif %}
     
     {% if request.user.is_authenticated and not store.is_verified %}
@@ -70,5 +116,55 @@
         >
             ✏️ Edit Place
         </button>
+    {% endif %}
+</div>
+
+<!-- Reviews Section -->
+<div class="reviews-section mt-4 pt-3" style="border-top: 1.5px solid var(--border);">
+    <h3 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 1rem; color: var(--dark);">💬 Neighbor Reviews</h3>
+    
+    {% if store.reviews.exists %}
+        <div style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 250px; overflow-y: auto; padding-right: 0.25rem; margin-bottom: 1.5rem;">
+            {% for r in store.reviews.all %}
+                <div class="p-2 border rounded" style="background-color: var(--white); font-size: 0.8rem; border-color: var(--border) !important;">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold text-dark">{{ r.user.username }}</span>
+                        <span style="color: #ffc107; font-weight: 700;">★ {{ r.rating }}</span>
+                    </div>
+                    {% if r.comment %}
+                        <p class="mb-1 text-slate" style="font-size: 0.78rem;">"{{ r.comment }}"</p>
+                    {% endif %}
+                    <span class="text-muted" style="font-size: 0.65rem;">{{ r.created_at|naturaltime }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted small" style="margin-bottom: 1.5rem;">No reviews yet. Be the first to review!</p>
+    {% endif %}
+
+    <!-- Write a Review Form -->
+    {% if request.user.is_authenticated %}
+        <form hx-post="/api/stores/{{ store.id }}/review/" hx-target="#place-detail-panel" style="background-color: var(--light-slate); padding: 1rem; border-radius: 12px; border: 1px solid var(--border);">
+            {% csrf_token %}
+            <h4 style="font-size: 0.85rem; font-weight: 700; margin-bottom: 0.75rem;">✍️ Write a Review</h4>
+            
+            <div class="form-group mb-2">
+                <label for="review-rating" class="fw-bold small mb-1" style="font-size: 0.75rem;">Rating *</label>
+                <select id="review-rating" name="rating" class="form-control form-select form-select-sm" required>
+                    <option value="5">⭐⭐⭐⭐⭐ (5/5)</option>
+                    <option value="4">⭐⭐⭐⭐ (4/5)</option>
+                    <option value="3">⭐⭐⭐ (3/5)</option>
+                    <option value="2">⭐⭐ (2/5)</option>
+                    <option value="1">⭐ (1/5)</option>
+                </select>
+            </div>
+
+            <div class="form-group mb-3">
+                <label for="review-comment" class="fw-bold small mb-1" style="font-size: 0.75rem;">Comment (Optional)</label>
+                <textarea id="review-comment" name="comment" rows="2" class="form-control form-control-sm" placeholder="Tell neighbors about prices, stock, queues..."></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold" style="border-radius: 8px;">Submit Review</button>
+        </form>
     {% endif %}
 </div>

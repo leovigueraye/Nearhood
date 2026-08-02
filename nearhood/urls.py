@@ -8,6 +8,9 @@ from home import views as home_views
 router = DefaultRouter()
 router.register(r'stores', stores_views.StoreView, basename='stores')
 router.register(r'wishlists', wishlists_views.WishlistView, basename='wishlists')
+router.register(r'reports', stores_views.CommunityReportViewSet, basename='reports')
+router.register(r'trips', wishlists_views.TripViewSet, basename='trips')
+router.register(r'notifications', stores_views.NotificationViewSet, basename='notifications')
 
 urlpatterns = [
     path('', home_views.HomePage.as_view(), name='home'),

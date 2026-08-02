@@ -8,8 +8,8 @@ from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.measure import D
 from django.contrib.gis.geos import fromstr
 
-from .models import Store
-from .serializers import StoreSerializer, NearbyStoreSerializer, PlaceCreateSerializer
+from .models import Store, CommunityReport, Review, Notification
+from .serializers import StoreSerializer, NearbyStoreSerializer, PlaceCreateSerializer, CommunityReportSerializer, NotificationSerializer
 import uuid
 
 class StoreView(viewsets.ModelViewSet):
@@ -21,42 +21,43 @@ class StoreView(viewsets.ModelViewSet):
             return PlaceCreateSerializer
         return StoreSerializer
 
-    def list(self, request):
-        latitude = self.request.query_params.get('lat')
-        longitude = self.request.query_params.get('lng')
-        store_type = self.request.query_params.get('type')
-        search_query = self.request.query_params.get('search')
-        
-        radius = 10 # in kilometres
-        limit = 100
+    def list(self, request, *args, **kwargs):
+        queryset = self.get_queryset()
+        latitude = request.query_params.get('lat')
+        longitude = request.query_params.get('lng')
+        category = request.query_params.get('type')
+        search_query = request.query_params.get('search')
+        limit = int(request.query_params.get('limit', 50))
 
-        queryset = Store.objects.all()
+        # Basic filtering by category
+        if category:
+            queryset = queryset.filter(store_type=category)
 
-        if store_type:
-            queryset = queryset.filter(store_type=store_type)
+        # Basic filtering by search query (name/address)
         if search_query:
             queryset = queryset.filter(
-                Q(name__icontains=search_query) | 
+                Q(name__icontains=search_query) |
                 Q(address__icontains=search_query) |
                 Q(neighborhood__icontains=search_query)
             )
 
+        # Coordinate-based proximity search
         stores = None
         if latitude and longitude:
             try:
-                lat_val = float(latitude)
-                lng_val = float(longitude)
-                coordinates = Point(lng_val, lat_val, srid=4326)
-                point = GEOSGeometry(coordinates, srid=4326)
+                lat = float(latitude)
+                lng = float(longitude)
+                coords = Point(lng, lat, srid=4326)
                 
-                stores = queryset.annotate(
-                    distance=Distance("location", coordinates)
-                ).filter(
-                    location__distance_lte=(point, D(km=radius))
-                ).order_by('distance')[0:limit]
+                # Annotate distance and filter within 10km, ordering by distance
+                queryset = queryset.annotate(
+                    distance=Distance('location', coords)
+                ).filter(location__distance_lte=(coords, D(km=10))).order_by('distance')
+                
+                stores = queryset[:limit]
             except ValueError:
                 pass
-        
+
         if stores is None:
             stores = queryset[0:limit]
 
@@ -86,11 +87,11 @@ class StoreView(viewsets.ModelViewSet):
                 id=store_id,
                 name=serializer.validated_data.get('name'),
                 store_type=serializer.validated_data.get('store_type'),
-                address=serializer.validated_data.get('address'),
                 latitude=lat,
                 longitude=lng,
                 location=location,
-                phone=serializer.validated_data.get('phone', 'N/A'),
+                address=serializer.validated_data.get('address'),
+                phone=serializer.validated_data.get('phone', ''),
                 whatsapp=serializer.validated_data.get('whatsapp', ''),
                 description=serializer.validated_data.get('description', ''),
                 image=serializer.validated_data.get('image'),
@@ -146,3 +147,153 @@ class StoreView(viewsets.ModelViewSet):
             return Response(StoreSerializer(store).data)
         except Store.DoesNotExist:
             return Response({'detail': 'Place not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    @action(detail=True, methods=['post'])
+    def report(self, request, pk=None):
+        if not request.user.is_authenticated:
+            return Response({'detail': 'Authentication required to report status.'}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            store = Store.objects.get(pk=pk)
+            report_type = request.data.get('report_type')
+            status_val = request.data.get('status')
+            price_val = request.data.get('price')
+            notes_val = request.data.get('notes', '')
+
+            if not report_type or not status_val:
+                return Response({'detail': 'Report type and status are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            if price_val == '':
+                price_val = None
+
+            report = CommunityReport.objects.create(
+                store=store,
+                user=request.user,
+                report_type=report_type,
+                status=status_val,
+                price=price_val,
+                notes=notes_val
+            )
+
+            # Re-fetch the store to ensure fresh data (including annotated/active reports) is passed
+            if 'HX-Request' in request.headers:
+                return render(request, 'home/partials/place_detail.html', {'store': store, 'request': request})
+            return Response(StoreSerializer(store).data, status=status.HTTP_201_CREATED)
+        except Store.DoesNotExist:
+            return Response({'detail': 'Place not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    @action(detail=True, methods=['get'])
+    def report_form(self, request, pk=None):
+        try:
+            store = Store.objects.get(pk=pk)
+            return render(request, 'home/partials/report_form.html', {'store': store})
+        except Store.DoesNotExist:
+            return Response({'detail': 'Place not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    @action(detail=True, methods=['post'])
+    def review(self, request, pk=None):
+        if not request.user.is_authenticated:
+            return Response({'detail': 'Authentication required to write reviews.'}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            store = Store.objects.get(pk=pk)
+            rating_val = request.data.get('rating')
+            comment_val = request.data.get('comment', '')
+
+            if not rating_val:
+                return Response({'detail': 'Rating is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            try:
+                rating = int(rating_val)
+                if rating < 1 or rating > 5:
+                    raise ValueError()
+            except ValueError:
+                return Response({'detail': 'Rating must be an integer between 1 and 5.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Create or update review
+            review, created = Review.objects.update_or_create(
+                store=store,
+                user=request.user,
+                defaults={
+                    'rating': rating,
+                    'comment': comment_val
+                }
+            )
+
+            # Re-fetch/re-render detail panel
+            if 'HX-Request' in request.headers:
+                return render(request, 'home/partials/place_detail.html', {'store': store, 'request': request})
+            return Response(StoreSerializer(store).data, status=status.HTTP_200_OK)
+        except Store.DoesNotExist:
+            return Response({'detail': 'Place not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+class CommunityReportViewSet(viewsets.ModelViewSet):
+    queryset = CommunityReport.objects.all()
+    serializer_class = CommunityReportSerializer
+
+    def list(self, request, *args, **kwargs):
+        # Filter reports created within the last 24 hours (active ones)
+        from django.utils import timezone
+        from datetime import timedelta
+        cutoff = timezone.now() - timedelta(hours=24)
+        queryset = CommunityReport.objects.filter(created_at__gte=cutoff)
+
+        latitude = request.query_params.get('lat')
+        longitude = request.query_params.get('lng')
+
+        if latitude and longitude:
+            try:
+                lat = float(latitude)
+                lng = float(longitude)
+                coords = Point(lng, lat, srid=4326)
+                
+                # Retrieve reports for stores within 10km of coordinates
+                queryset = queryset.annotate(
+                    distance=Distance('store__location', coords)
+                ).filter(store__location__distance_lte=(coords, D(km=10))).order_by('-created_at')
+            except ValueError:
+                pass
+        else:
+            # Fallback ordering
+            queryset = queryset.order_by('-created_at')
+
+        # Limit to 50 latest active reports
+        reports = queryset[:50]
+
+        # HTMX partial swap support
+        if 'HX-Request' in request.headers:
+            return render(request, 'home/partials/reports_feed.html', {'reports': reports})
+
+        # Otherwise JSON
+        serializer = CommunityReportSerializer(reports, many=True)
+        return Response(serializer.data)
+
+class NotificationViewSet(viewsets.ModelViewSet):
+    serializer_class = NotificationSerializer
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Notification.objects.none()
+        return Notification.objects.filter(user=self.request.user)
+
+    @action(detail=False, methods=['post'])
+    def mark_all_read(self, request):
+        if not request.user.is_authenticated:
+            return Response({'detail': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
+        if 'HX-Request' in request.headers:
+            notifications = Notification.objects.filter(user=request.user)[:15]
+            return render(request, 'home/partials/notification_dropdown.html', {
+                'notifications': notifications,
+                'unread_count': 0
+            })
+        return Response({'status': 'all notifications marked as read'})
+
+    @action(detail=False, methods=['get'])
+    def dropdown_html(self, request):
+        if not request.user.is_authenticated:
+            return Response({'detail': 'Authentication required.'}, status=status.HTTP_401_UNAUTHORIZED)
+        notifications = Notification.objects.filter(user=request.user)[:15]
+        unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+        return render(request, 'home/partials/notification_dropdown.html', {
+            'notifications': notifications,
+            'unread_count': unread_count
+        })

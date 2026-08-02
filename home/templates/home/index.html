@@ -12,6 +12,11 @@
     {% load static %}
     <link rel="stylesheet" type="text/css" href="{% static 'home/stylesheets/index.css' %}" media="screen"/>
     
+    <!-- PWA Manifest & Theme -->
+    <link rel="manifest" href="{% static 'home/manifest.json' %}">
+    <meta name="theme-color" content="#10b981">
+    <link rel="apple-touch-icon" href="{% static 'home/icons/icon-192.png' %}">
+
     <meta name="description" content="Nearhood — Hyperlocal neighborhood intelligence and community errands platform." />
 </head>
 <body data-username="{{ request.user.username|default:'' }}" 
@@ -25,8 +30,22 @@
         </div>
         <div class="header-right">
             {% if request.user.is_authenticated %}
-                <span class="user-greeting d-none d-sm-inline">Hi, <strong>{{ request.user.username }}</strong></span>
-                <a href="{% url 'profile' %}" class="btn-outline">Profile</a>
+                <!-- Notification Bell Container -->
+                <div class="position-relative d-inline-block me-3" style="cursor: pointer;">
+                    <button id="notification-bell-btn" class="btn btn-link p-0 position-relative text-decoration-none text-dark" style="font-size: 1.25rem; border: none; background: none; box-shadow: none;">
+                        🔔
+                        <div id="notification-bell-badge-container">
+                            <!-- loaded dynamically -->
+                        </div>
+                    </button>
+                    <!-- Dropdown Content overlay -->
+                    <div id="notification-dropdown-container" class="dropdown-menu dropdown-menu-end p-0 border shadow-lg d-none" style="position: absolute; right: 0; top: 35px; z-index: 1050; border-radius: 12px; min-width: 320px; overflow: hidden; background-color: var(--white); border-color: var(--border) !important;">
+                        <!-- dynamic dropdown list -->
+                    </div>
+                </div>
+
+                <span class="user-greeting d-none d-sm-inline me-2">Hi, <strong>{{ request.user.username }}</strong></span>
+                <a href="{% url 'profile' %}" class="btn-outline me-2">Profile</a>
                 <a href="{% url 'logout' %}" class="btn-outline">Sign Out</a>
             {% else %}
                 <a href="{% url 'login' %}" class="btn-outline">Sign In</a>
@@ -71,19 +90,48 @@
                 <input type="hidden" name="type" id="filter-type" value="">
             </form>
 
-            <div class="sidebar-header">
-                <h2>Places Nearby</h2>
-                {% if request.user.is_authenticated %}
-                    <button id="add-place-trigger" class="btn-solid-sm">+ Add Place</button>
-                {% endif %}
+            <!-- Sidebar Sub-Nav: Switch between places, alerts, and errands -->
+            <div class="sidebar-sub-nav d-flex border-bottom" style="background: var(--light-slate);">
+                <button id="sidebar-tab-places" class="sub-nav-btn active btn text-decoration-none py-2 fs-7 fw-bold" style="border-radius: 0; color: var(--primary); border-bottom: 3px solid var(--primary); width: 33.33%;">Nearby Places</button>
+                <button id="sidebar-tab-alerts" class="sub-nav-btn btn text-decoration-none py-2 fs-7 fw-bold" style="border-radius: 0; color: var(--slate); border-bottom: 3px solid transparent; width: 33.33%;">Live Alerts 📢</button>
+                <button id="sidebar-tab-errands" class="sub-nav-btn btn text-decoration-none py-2 fs-7 fw-bold" style="border-radius: 0; color: var(--slate); border-bottom: 3px solid transparent; width: 33.33%;">Errands 🚗</button>
             </div>
 
-            <!-- Scrollable list of places -->
-            <div class="places-list-wrapper">
-                <ul id="place-list">
-                    <!-- swaps place cards here -->
-                    <li class="loading-state">Loading nearby places...</li>
-                </ul>
+            <!-- Section 1: Nearby Places Container -->
+            <div id="places-container-section" style="display: flex; flex-direction: column; flex-grow: 1; overflow: hidden;">
+                <div class="sidebar-header">
+                    <h2>Places Nearby</h2>
+                    {% if request.user.is_authenticated %}
+                        <button id="add-place-trigger" class="btn-solid-sm">+ Add Place</button>
+                    {% endif %}
+                </div>
+
+                <!-- Scrollable list of places -->
+                <div class="places-list-wrapper">
+                    <ul id="place-list">
+                        <!-- swaps place cards here -->
+                        <li class="loading-state">Loading nearby places...</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Section 2: Scarcity Alerts Container -->
+            <div id="alerts-container-section" class="d-none" style="display: flex; flex-direction: column; flex-grow: 1; overflow: hidden;">
+                <div class="sidebar-header">
+                    <h2>Scarcity Feed</h2>
+                </div>
+
+                <!-- Scrollable list of alerts -->
+                <div class="places-list-wrapper">
+                    <div id="alerts-feed-list">
+                        <div class="loading-state">Loading live alerts...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 3: Errands & Trips Container -->
+            <div id="errands-container-section" class="d-none" style="overflow-y: auto; height: calc(100vh - 170px); padding-bottom: 2rem;">
+                <div class="loading-state">Loading errands and trips...</div>
             </div>
         </section>
 
@@ -108,12 +156,14 @@
             <span class="d-block fs-4">📋</span>
             <span class="fs-7">Places</span>
         </button>
-        {% if request.user.is_authenticated %}
-            <button id="tab-add" class="nav-tab btn btn-link text-decoration-none text-center">
-                <span class="d-block fs-4">➕</span>
-                <span class="fs-7">Add Place</span>
-            </button>
-        {% endif %}
+        <button id="tab-alerts" class="nav-tab btn btn-link text-decoration-none text-center">
+            <span class="d-block fs-4">🔔</span>
+            <span class="fs-7">Alerts</span>
+        </button>
+        <button id="tab-errands" class="nav-tab btn btn-link text-decoration-none text-center">
+            <span class="d-block fs-4">💼</span>
+            <span class="fs-7">Errands</span>
+        </button>
         <a href="{% if request.user.is_authenticated %}{% url 'profile' %}{% else %}{% url 'login' %}{% endif %}" class="nav-tab btn btn-link text-decoration-none text-center">
             <span class="d-block fs-4">👤</span>
             <span class="fs-7">Profile</span>
@@ -198,6 +248,28 @@
 
                 <button type="submit" id="modal-submit-btn" class="btn-solid w-full">Submit Place</button>
             </form>
+        </div>
+    </div>
+
+    <!-- Broadcast Trip Modal -->
+    <div id="broadcast-trip-modal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <span class="close-modal" onclick="window.closeTripModal()">&times;</span>
+            <h2 id="trip-modal-title">Broadcast a Trip</h2>
+            <div id="trip-form-container">
+                <div class="loading-state">Loading trip form...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Request Errand Modal -->
+    <div id="request-errand-modal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <span class="close-modal" onclick="window.closeErrandModal()">&times;</span>
+            <h2 id="errand-modal-title">Request an Errand</h2>
+            <div id="errand-form-container">
+                <div class="loading-state">Loading errand form...</div>
+            </div>
         </div>
     </div>
 

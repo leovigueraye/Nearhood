@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'django.contrib.postgres',
     'django.contrib.gis',
+    'django.contrib.humanize',
     # Third party
     'rest_framework',
     'django_htmx',

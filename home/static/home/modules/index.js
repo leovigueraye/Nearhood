@@ -26,26 +26,29 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. Initialize Map
     MAP = addMap();
 
-    // 2. Geolocation on load
-    if (navigator.geolocation) {
+    // 2. Geolocation / Profile scoping on load
+    const homeLatAttr = document.body.getAttribute('data-home-lat');
+    const homeLngAttr = document.body.getAttribute('data-home-lng');
+
+    if (homeLatAttr && homeLngAttr && homeLatAttr !== '' && homeLngAttr !== '') {
+        const homeLat = parseFloat(homeLatAttr);
+        const homeLng = parseFloat(homeLngAttr);
+        updateLocationAndFetch(homeLat, homeLng);
+    } else if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 const lat = pos.coords.latitude;
                 const lng = pos.coords.longitude;
-                MAP.setView([lat, lng], 15);
                 updateLocationAndFetch(lat, lng);
             },
             (err) => {
-                // Fallback to body default home coords or Abuja
-                const homeLat = parseFloat(document.body.getAttribute('data-home-lat')) || 9.05785;
-                const homeLng = parseFloat(document.body.getAttribute('data-home-lng')) || 7.49508;
-                updateLocationAndFetch(homeLat, homeLng);
+                // Fallback to Abuja default
+                updateLocationAndFetch(9.05785, 7.49508);
             }
         );
     } else {
-        const homeLat = parseFloat(document.body.getAttribute('data-home-lat')) || 9.05785;
-        const homeLng = parseFloat(document.body.getAttribute('data-home-lng')) || 7.49508;
-        updateLocationAndFetch(homeLat, homeLng);
+        // Fallback to Abuja default
+        updateLocationAndFetch(9.05785, 7.49508);
     }
 
     // 3. Category Pills Filtering
@@ -58,7 +61,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const category = pill.getAttribute('data-type');
             filterType.value = category;
             
-            // Trigger fetch
             fetchPlaces();
         });
     });
@@ -85,6 +87,10 @@ document.addEventListener('DOMContentLoaded', () => {
     window.onclick = (e) => {
         if (e.target === addPlaceModal) {
             closeModalAndReset();
+        } else if (e.target === document.getElementById('broadcast-trip-modal')) {
+            window.closeTripModal();
+        } else if (e.target === document.getElementById('request-errand-modal')) {
+            window.closeErrandModal();
         }
     };
 
@@ -121,11 +127,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 return res.json().then(err => Promise.reject(err));
             })
             .then(data => {
-                // Success! Re-fetch places, close modal, clear form
                 fetchPlaces();
                 closeModalAndReset();
                 
-                // Fly map to the added/edited place coordinate for instant feedback
                 if (data.latitude && data.longitude) {
                     flyToLocation(MAP, data.latitude, data.longitude);
                 }
@@ -139,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 6. Real-time Search by Name (Debounced input listener)
+    // 6. Real-time Search by Name
     let searchTimeout = null;
     if (searchInput) {
         searchInput.addEventListener('input', () => {
@@ -150,36 +154,35 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 7. Map Pan/Zoom to update lists (Optional but nice)
+    // 7. Map Pan/Zoom
     MAP.on('dragend', () => {
         const center = MAP.getCenter();
         updateLocationAndFetch(center.lat, center.lng, false);
     });
 
-    // 8. Mobile Tab Switching Navigation
+    // 8. Mobile Bottom Tab Switching Navigation
     const tabMap = document.getElementById('tab-map');
     const tabList = document.getElementById('tab-list');
-    const tabAdd = document.getElementById('tab-add');
+    const tabAlerts = document.getElementById('tab-alerts');
+    const tabErrands = document.getElementById('tab-errands');
     const sidebar = document.querySelector('.sidebar');
     const mapSection = document.querySelector('.map-section');
 
-    if (tabMap && tabList) {
+    if (tabMap && tabList && tabAlerts && tabErrands) {
         tabMap.addEventListener('click', () => {
             setActiveTab('map');
         });
         tabList.addEventListener('click', () => {
             setActiveTab('list');
+            setActiveSidebarTab('places');
         });
-    }
-
-    if (tabAdd) {
-        tabAdd.addEventListener('click', () => {
-            editPlaceId = null;
-            document.getElementById('modal-title').textContent = 'Add a Neighborhood Place';
-            document.getElementById('modal-submit-btn').textContent = 'Submit Place';
-            addPlaceForm.reset();
-            addPlaceModal.classList.add('open');
-            setupAddPlaceMarker();
+        tabAlerts.addEventListener('click', () => {
+            setActiveTab('alerts');
+            setActiveSidebarTab('alerts');
+        });
+        tabErrands.addEventListener('click', () => {
+            setActiveTab('errands');
+            setActiveSidebarTab('errands');
         });
     }
 
@@ -198,6 +201,68 @@ document.addEventListener('DOMContentLoaded', () => {
             tabList.classList.add('active');
             sidebar.classList.remove('mobile-hidden');
             mapSection.classList.add('mobile-hidden');
+        } else if (tab === 'alerts') {
+            tabAlerts.classList.add('active');
+            sidebar.classList.remove('mobile-hidden');
+            mapSection.classList.add('mobile-hidden');
+        } else if (tab === 'errands') {
+            tabErrands.classList.add('active');
+            sidebar.classList.remove('mobile-hidden');
+            mapSection.classList.add('mobile-hidden');
+        }
+    }
+
+    // 9. Sidebar Sub-tab switching
+    const sidebarTabPlaces = document.getElementById('sidebar-tab-places');
+    const sidebarTabAlerts = document.getElementById('sidebar-tab-alerts');
+    const sidebarTabErrands = document.getElementById('sidebar-tab-errands');
+    const placesContainer = document.getElementById('places-container-section');
+    const alertsContainer = document.getElementById('alerts-container-section');
+    const errandsContainer = document.getElementById('errands-container-section');
+
+    if (sidebarTabPlaces && sidebarTabAlerts && sidebarTabErrands) {
+        sidebarTabPlaces.addEventListener('click', () => {
+            setActiveSidebarTab('places');
+        });
+        sidebarTabAlerts.addEventListener('click', () => {
+            setActiveSidebarTab('alerts');
+        });
+        sidebarTabErrands.addEventListener('click', () => {
+            setActiveSidebarTab('errands');
+        });
+    }
+
+    function setActiveSidebarTab(tab) {
+        // Reset sub tab classes
+        [sidebarTabPlaces, sidebarTabAlerts, sidebarTabErrands].forEach(btn => {
+            btn.classList.remove('active');
+            btn.style.color = 'var(--slate)';
+            btn.style.borderBottom = '3px solid transparent';
+        });
+
+        // Hide all sections
+        placesContainer.classList.add('d-none');
+        alertsContainer.classList.add('d-none');
+        errandsContainer.classList.add('d-none');
+
+        if (tab === 'places') {
+            sidebarTabPlaces.classList.add('active');
+            sidebarTabPlaces.style.color = 'var(--primary)';
+            sidebarTabPlaces.style.borderBottom = '3px solid var(--primary)';
+            placesContainer.classList.remove('d-none');
+            fetchPlaces();
+        } else if (tab === 'alerts') {
+            sidebarTabAlerts.classList.add('active');
+            sidebarTabAlerts.style.color = 'var(--primary)';
+            sidebarTabAlerts.style.borderBottom = '3px solid var(--primary)';
+            alertsContainer.classList.remove('d-none');
+            fetchAlerts();
+        } else if (tab === 'errands') {
+            sidebarTabErrands.classList.add('active');
+            sidebarTabErrands.style.color = 'var(--primary)';
+            sidebarTabErrands.style.borderBottom = '3px solid var(--primary)';
+            errandsContainer.classList.remove('d-none');
+            fetchErrands();
         }
     }
 
@@ -205,10 +270,67 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.innerWidth < 768) {
         setActiveTab('map');
     }
+
+    // 10. Service Worker Registration
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/static/home/service-worker.js')
+                .then(reg => console.log('ServiceWorker registered:', reg.scope))
+                .catch(err => console.error('ServiceWorker registration failed:', err));
+        });
+    }
+
+    // 11. Notifications dropdown & count badge
+    const bellBtn = document.getElementById('notification-bell-btn');
+    const bellDropdown = document.getElementById('notification-dropdown-container');
+
+    if (bellBtn && bellDropdown) {
+        // Fetch count on load
+        fetchNotificationsCount();
+
+        bellBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = !bellDropdown.classList.contains('d-none');
+            if (isOpen) {
+                bellDropdown.classList.add('d-none');
+            } else {
+                bellDropdown.classList.remove('d-none');
+                // Fetch list using HTMX
+                htmx.ajax('GET', '/api/notifications/dropdown_html/', {
+                    target: '#notification-dropdown-container'
+                });
+            }
+        });
+
+        // Close dropdown on click outside
+        document.addEventListener('click', (e) => {
+            if (!bellDropdown.contains(e.target) && e.target !== bellBtn) {
+                bellDropdown.classList.add('d-none');
+            }
+        });
+    }
+
+    function fetchNotificationsCount() {
+        fetch('/api/notifications/dropdown_html/')
+            .then(res => res.text())
+            .then(html => {
+                // Parse OOB badge HTML to populate unread badge immediately
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                const badgeUpdate = doc.getElementById('notification-bell-badge-container');
+                if (badgeUpdate) {
+                    const badgeContainer = document.getElementById('notification-bell-badge-container');
+                    if (badgeContainer) {
+                        badgeContainer.innerHTML = badgeUpdate.innerHTML;
+                    }
+                }
+            })
+            .catch(err => console.error('Error fetching notification count:', err));
+    }
 });
 
 /**
- * Update filter coordinates and fetch nearby places
+ * Update filter coordinates and fetch matching list updates
  */
 function updateLocationAndFetch(lat, lng, centerMap = true) {
     if (centerMap) {
@@ -217,12 +339,21 @@ function updateLocationAndFetch(lat, lng, centerMap = true) {
     filterLat.value = lat;
     filterLng.value = lng;
     
-    // Set search coordinates
-    fetchPlaces();
+    // Refresh whatever tab is currently active
+    const alertsActive = document.getElementById('sidebar-tab-alerts').classList.contains('active');
+    const errandsActive = document.getElementById('sidebar-tab-errands').classList.contains('active');
+    
+    if (alertsActive) {
+        fetchAlerts();
+    } else if (errandsActive) {
+        fetchErrands();
+    } else {
+        fetchPlaces();
+    }
 }
 
 /**
- * Fetch places from API based on current filters
+ * Fetch places
  */
 function fetchPlaces() {
     const lat = filterLat.value;
@@ -234,7 +365,6 @@ function fetchPlaces() {
     if (type) url += `&type=${type}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
 
-    // Set loading state in UI
     placeList.innerHTML = '<li class="loading-state">Fetching matching places...</li>';
 
     fetch(url, {
@@ -243,11 +373,7 @@ function fetchPlaces() {
         .then(res => res.json())
         .then(data => {
             currentPlaces = data;
-            
-            // Plot on Leaflet map
             plotPlacesOnMap(MAP, currentPlaces);
-            
-            // Render the HTML cards in the sidebar list
             fetchListHTML(lat, lng, type, search);
         })
         .catch(err => console.error('Error fetching places:', err));
@@ -258,7 +384,6 @@ function fetchListHTML(lat, lng, type, search) {
     if (type) url += `&type=${type}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
     
-    // Request HTML partial from the HTMX-aware backend
     fetch(url, {
         headers: {
             'HX-Request': 'true'
@@ -267,14 +392,73 @@ function fetchListHTML(lat, lng, type, search) {
     .then(res => res.text())
     .then(html => {
         placeList.innerHTML = html;
-        // Process new elements with HTMX
         htmx.process(placeList);
     })
     .catch(err => console.error('Error fetching list HTML:', err));
 }
 
 /**
- * Setup draggable marker for setting coords when adding new place
+ * Fetch active alerts
+ */
+function fetchAlerts() {
+    const lat = filterLat.value;
+    const lng = filterLng.value;
+    
+    let url = `/api/reports/?lat=${lat}&lng=${lng}`;
+    const alertsFeedList = document.getElementById('alerts-feed-list');
+    
+    if (alertsFeedList) {
+        alertsFeedList.innerHTML = '<div class="loading-state">Fetching active alerts...</div>';
+        
+        fetch(url, {
+            headers: {
+                'HX-Request': 'true'
+            }
+        })
+        .then(res => res.text())
+        .then(html => {
+            alertsFeedList.innerHTML = html;
+            htmx.process(alertsFeedList);
+        })
+        .catch(err => {
+            console.error('Error fetching alerts:', err);
+            alertsFeedList.innerHTML = '<div class="empty-state">Failed to load alerts.</div>';
+        });
+    }
+}
+
+/**
+ * Fetch errands and trips pooling feed
+ */
+function fetchErrands() {
+    const lat = filterLat.value;
+    const lng = filterLng.value;
+    
+    let url = `/api/trips/?lat=${lat}&lng=${lng}`;
+    const errandsContainer = document.getElementById('errands-container-section');
+    
+    if (errandsContainer) {
+        errandsContainer.innerHTML = '<div class="loading-state">Fetching errands and trips...</div>';
+        
+        fetch(url, {
+            headers: {
+                'HX-Request': 'true'
+            }
+        })
+        .then(res => res.text())
+        .then(html => {
+            errandsContainer.innerHTML = html;
+            htmx.process(errandsContainer);
+        })
+        .catch(err => {
+            console.error('Error fetching errands:', err);
+            errandsContainer.innerHTML = '<div class="empty-state">Failed to load errands and trips.</div>';
+        });
+    }
+}
+
+/**
+ * Setup draggable marker
  */
 function setupAddPlaceMarker(lat = null, lng = null) {
     removeAddPlaceMarker();
@@ -329,17 +513,13 @@ function removeAddPlaceMarker() {
     MAP.off('click', onMapClickForCoords);
 }
 
-// Global functions exposed to window
+// Global window functions
 window.selectPlace = function(id) {
-    // Open details panel
     detailPanel.classList.add('open');
-    
-    // Fetch details HTML via HTMX
     htmx.ajax('GET', `/api/stores/${id}/detail_html/`, {
         target: '#place-detail-panel'
     });
 
-    // Fly to place coordinates
     const place = currentPlaces.find(p => p.id === id);
     if (place && place.latitude && place.longitude) {
         flyToLocation(MAP, place.latitude, place.longitude);
@@ -356,11 +536,9 @@ window.editPlace = function(id) {
 
     editPlaceId = id;
     
-    // Update Modal UI labels
     document.getElementById('modal-title').textContent = 'Edit Place Details';
     document.getElementById('modal-submit-btn').textContent = 'Update Place';
 
-    // Pre-fill fields
     document.getElementById('add-name').value = place.name;
     document.getElementById('add-type').value = place.store_type || '';
     document.getElementById('add-city').value = place.city || '';
@@ -372,9 +550,86 @@ window.editPlace = function(id) {
     document.getElementById('add-lat').value = place.latitude;
     document.getElementById('add-lng').value = place.longitude;
 
-    // Open modal
     addPlaceModal.classList.add('open');
 
-    // Position draggable marker
     setupAddPlaceMarker(parseFloat(place.latitude), parseFloat(place.longitude));
+};
+
+window.goToPlaceOnMap = function(storeId) {
+    const tabMap = document.getElementById('tab-map');
+    if (tabMap && window.innerWidth < 768) {
+        tabMap.click();
+    }
+    
+    const place = currentPlaces.find(p => p.id === storeId);
+    if (place) {
+        window.selectPlace(storeId);
+    } else {
+        fetch(`/api/stores/${storeId}/`, {
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            currentPlaces.push(data);
+            window.selectPlace(storeId);
+        })
+        .catch(err => {
+            console.error('Error getting store coordinates:', err);
+            window.selectPlace(storeId);
+        });
+    }
+};
+
+// Phase 3 Trip & Errand Modal operations
+window.openTripForm = function() {
+    const lat = filterLat.value;
+    const lng = filterLng.value;
+    const container = document.getElementById('trip-form-container');
+    const modal = document.getElementById('broadcast-trip-modal');
+
+    container.innerHTML = '<div class="loading-state">Loading form...</div>';
+    modal.classList.add('open');
+
+    fetch(`/api/trips/trip_form/?lat=${lat}&lng=${lng}`)
+        .then(res => res.text())
+        .then(html => {
+            container.innerHTML = html;
+            htmx.process(container);
+        })
+        .catch(err => {
+            container.innerHTML = '<div class="empty-state">Error loading form.</div>';
+        });
+};
+
+window.closeTripModal = function() {
+    document.getElementById('broadcast-trip-modal').classList.remove('open');
+};
+
+window.openErrandForm = function(tripId = '', storeName = '') {
+    const lat = filterLat.value;
+    const lng = filterLng.value;
+    const container = document.getElementById('errand-form-container');
+    const modal = document.getElementById('request-errand-modal');
+
+    container.innerHTML = '<div class="loading-state">Loading form...</div>';
+    modal.classList.add('open');
+
+    let url = `/api/wishlists/errand_form/?lat=${lat}&lng=${lng}`;
+    if (tripId) {
+        url += `&trip=${tripId}`;
+    }
+
+    fetch(url)
+        .then(res => res.text())
+        .then(html => {
+            container.innerHTML = html;
+            htmx.process(container);
+        })
+        .catch(err => {
+            container.innerHTML = '<div class="empty-state">Error loading form.</div>';
+        });
+};
+
+window.closeErrandModal = function() {
+    document.getElementById('request-errand-modal').classList.remove('open');
 };
